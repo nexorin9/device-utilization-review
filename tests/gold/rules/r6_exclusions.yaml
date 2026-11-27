@@ -1,0 +1,301 @@
+# R6 判定范围排除 · 规则离线用例集
+#
+# 覆盖三类排除态（调拨在途 / 返修停机 / 季节性停用）与新装观察期，
+# 外加两条边界：观察期恰好满 30 天不排除、未登记状态不构成排除。
+#
+# 用例格式对齐源仓库 app/vmalert-tool/unittest（eval_time / group_name /
+# alertname / exp_alerts / exp_annotations），只借鉴格式、不复制代码。
+
+rule_set: "rules/idle-v1.yaml"
+cases:
+  - case_id: "R6-01"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "VN-7201"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "调拨"
+      install_date: "2016-02-18"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "excluded"
+        basis_rule: "R6"
+        exclusion_reason: "调拨在途"
+    exp_basis:
+      rule_id: "R6"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "台账 status=调拨（归一为调拨在途），按 R6 不进入闲置判定；观察期已满"
+    exp_annotations:
+      basis: "台账 status=调拨（归一为调拨在途），按 R6 不进入闲置判定；观察期已满"
+      ref_case: "G041"
+
+  - case_id: "R6-02"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "MD-0210"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "repairing"
+      install_date: "2016-06-13"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8]
+    exp_alerts:
+      - verdict: "excluded"
+        basis_rule: "R6"
+        exclusion_reason: "返修停机"
+    exp_basis:
+      rule_id: "R6"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 2.4
+      trailing_below_days: 14
+      basis: "台账 status=repairing（厂商叫法，归一为返修停机），按 R6 不进入闲置判定"
+    exp_annotations:
+      basis: "台账 status=repairing（厂商叫法，归一为返修停机），按 R6 不进入闲置判定"
+      ref_case: "G050"
+
+  - case_id: "R6-03"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "VN-7215"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "季节性停用"
+      install_date: "2019-01-08"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "excluded"
+        basis_rule: "R6"
+        exclusion_reason: "季节性停用"
+    exp_basis:
+      rule_id: "R6"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "台账 status=季节性停用，按 R6 不进入闲置判定"
+    exp_annotations:
+      basis: "台账 status=季节性停用，按 R6 不进入闲置判定"
+      ref_case: "G055"
+
+  - case_id: "R6-04"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "VN-7223"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      observation_days: 30
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2025-05-06"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12]
+    exp_alerts:
+      - verdict: "excluded"
+        basis_rule: "R6"
+        exclusion_reason: "观察期未满"
+    exp_basis:
+      rule_id: "R6"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3.6
+      trailing_below_days: 14
+      basis: "install_date 2025-05-06 距评估日 2025-06-01 为 26 天 < 观察期 30 天（差 4 天），新装不进入闲置判定"
+    exp_annotations:
+      basis: "install_date 2025-05-06 距评估日 2025-06-01 为 26 天 < 观察期 30 天（差 4 天），新装不进入闲置判定"
+      ref_case: "G063"
+
+  - case_id: "R6-05"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "MD-0225"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      observation_days: 30
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2025-05-02"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 0
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "观察期边界：install_date 2025-05-02 距评估日 2025-06-01 恰好 30 天 ≥ 观察期 30 天，不属排除态，正常进入 R5 判定"
+    exp_annotations:
+      basis: "观察期边界：install_date 2025-05-02 距评估日 2025-06-01 恰好 30 天 ≥ 观察期 30 天，不属排除态，正常进入 R5 判定"
+
+  - case_id: "R6-06"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "MD-0224"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      observation_days: 30
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2025-05-30"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, null, null, null, null, null, null, null, null, null, null, null]
+      baseline_start: "2025-05-05"
+      baseline: []
+    exp_alerts:
+      - verdict: "excluded"
+        basis_rule: "R6"
+        exclusion_reason: "观察期未满"
+    exp_basis:
+      rule_id: "R6"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 0
+      trailing_below_days: 0
+      basis: "R6 排除优先于 R7 数据不全：安装 2 天的新装设备既无基线也无完整流水，应记 excluded 并注明观察期未满，而不是 insufficient_data"
+    exp_annotations:
+      basis: "R6 排除优先于 R7 数据不全：安装 2 天的新装设备既无基线也无完整流水，应记 excluded 并注明观察期未满，而不是 insufficient_data"
+      ref_case: "G064"
+
+  - case_id: "R6-07"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R6-excluded"
+    device_code: "VN-7256"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "待核台账"
+      install_date: "2017-03-01"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 0
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "状态未登记进映射表：计入未识别状态计数并提醒人工核台账，但不构成 R6 排除态（排除是白名单式的），正常进入 R5 判定"
+    exp_annotations:
+      basis: "状态未登记进映射表：计入未识别状态计数并提醒人工核台账，但不构成 R6 排除态（排除是白名单式的），正常进入 R5 判定"

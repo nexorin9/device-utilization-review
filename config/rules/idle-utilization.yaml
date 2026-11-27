@@ -1,0 +1,69 @@
+# 医学装备科 · 设备闲置嫌疑判定口径（规则集样例 · 自身同期）
+#
+# **这份文件是样例口径，不是已生效口径。** 阈值与基线属于设备科口径，
+# 须由设备科书面选定后改写本文件，再跑 `rulecheck` 离线规则单测，
+# 不全绿不允许热加载到在跑的规则集。
+#
+# 运行配置里的 `rules.version` 留空表示「当前没有生效的规则集」——
+# 文件放在这里不等于它已经在跑。
+#
+# 文件名即规则集 id：加载时文件名与文件里的 rule_set_id 必须一致，
+# 对不上直接报错（RULE_SET_ID_MISMATCH）。
+#
+# **一个规则集只放一种基线**：两种基线混在一个规则集里，同一张清单上
+# 「跟谁比」逐行都不一样，设备科没法逐行复核（RULE_SET_BASELINE_CONFLICT）。
+# 同类设备同期那条在 `idle-utilization-peer.yaml`，是另一个规则集。
+#
+# 每条规则六类字段（外加一个稳定的 rule_id）：
+#
+#   expr        判定表达式（设备域查询子集：标签选择器 + 窗口 / 基线函数 + 比较算子）
+#   for         持续时长：命中须连续满足这么久才进 firing（0d = 命中即成立）
+#   baseline    基线算法名（须显式选定；未登记的名字一律拒绝加载）
+#   threshold   闲置阈值比例：近期日均 < 基线 × 阈值（须 0 < 阈值 ≤ 1）
+#   exclusions  排除态（调拨在途 / 返修停机 / 季节性停用 / 观察期未满）
+#   labels      标签：界面分组与导出分类用
+#
+# 加载命令：device-utilization-review check-rules --rules config/rules
+
+rule_set_id: "idle-utilization"
+version: "2026-01-20"
+effective_at: "2026-01-20T00:00:00Z"
+# 引用的基线口径版本：这版口径由设备科选定并登记在 config/baseline/ 里。
+# 只写算法名不够 —— 哪天窗口从 30 天改成 60 天，规则集还是原来那条，
+# 历史结论就再也解释不清。
+baseline_version: "bv-self-2026-01-15"
+description: "近 N 天日均使用量低于同期基线一定比例，且连续若干天成立，判为闲置嫌疑"
+
+# 完备度口径（R7）：这一期的数据够不够下结论。
+#
+# 阈值也是设备科的口径 —— 它决定「哪些设备这一期**不出**闲置结论」，
+# 改一个阈值就有一批历史结论要重跑，所以它带自己的版本号，并且跟着
+# 规则集版本号一起走。改了口径不换版本号，热更新闸门会挡下来
+# （RULE_SET_COMPLETENESS_VERSION_STALE）。
+#
+# 四类不完备情形：采集缺口 / 脏行超阈 / 歧义未决 / 样本不足。
+completeness:
+  version: "cp-2026-01-20"      # 必填，完备度口径版本号（改了任何一项阈值就要换号）
+  min_coverage_days: 25         # 选填，近期窗口最少有效天数；不足判采集缺口
+  min_baseline_days: 0          # 选填，基线窗口最少有效天数；0 = 不设下限
+  max_gap_days: 0               # 选填，允许的最长连续采集缺口；0 = 不限制
+  dirty_ratio_threshold: 0.25   # 选填，单来源坏行占比上限（0.25 = 25%）
+  require_adjudicated: true     # 选填，歧义未决时判数据不全（默认 true）
+
+rules:
+  # 自身同期：跟这台机器自己上一段等长同期窗口比。
+  # 口径最好向设备科解释清楚（跟这台机器自己比），争议时先看这条。
+  - rule_id: "R5-idle"
+    expr: "avg_over_time(usage_count[30d]) < baseline_self(usage_count[90d]) * 0.3"
+    for: "7d"
+    baseline: "self_prev_window"
+    threshold: 0.3
+    exclusions:
+      - "调拨在途"
+      - "返修停机"
+      - "季节性停用"
+      - "观察期未满"
+    labels:
+      severity: "warning"
+      category: "闲置嫌疑"
+      basis: "R5"

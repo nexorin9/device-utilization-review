@@ -1,0 +1,355 @@
+# R5 持续天数与阈值口径 · 规则离线用例集
+#
+# 用例格式对齐源仓库 app/vmalert-tool/unittest 的用例结构
+# （eval_time / group_name / alertname / exp_alerts / exp_annotations），
+# 只借鉴格式、不复制代码；本轮同构为设备域字段。
+#
+# 本文件只放「规则层」边界：for 持续时长、阈值线、窗口长度。
+# 案例级标注（80 例人工标注用例）见 ../cases.jsonl。
+#
+# 消费方：rulecheck 离线规则单测 CLI（读到本文件后逐条 pass / fail，退出码反映结果）。
+
+rule_set: "rules/idle-v1.yaml"
+cases:
+  - case_id: "R5-01"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7001"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2019-06-20"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 0
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "for=0 直接判定：近14天日均 0.0000 < 基线 10.0000×0.30=3.0000"
+    exp_annotations:
+      basis: "for=0 直接判定：近14天日均 0.0000 < 基线 10.0000×0.30=3.0000"
+      ref_case: "G001"
+
+  - case_id: "R5-02"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "MD-0106"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 7
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2021-04-09"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 1.5
+        baseline_avg: 7
+        threshold_line: 2.1
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 2.1
+      trailing_below_days: 7
+      basis: "for=7 恰好满足：截止评估时点连续低于阈值线 7 天（第 1–7 天用量 3.0000 高于阈值线）"
+    exp_annotations:
+      basis: "for=7 恰好满足：截止评估时点连续低于阈值线 7 天（第 1–7 天用量 3.0000 高于阈值线）"
+      ref_case: "G008"
+
+  - case_id: "R5-03"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7251"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 7
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-12-01"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "not_idle"
+        basis_rule: "R5"
+        recent_avg: 0.3571
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 6
+      basis: "for=7 未满足：日均虽低于阈值线，但截止评估时点连续低于阈值线仅 6 天（第 8 天用量 5.0000 回到线上）"
+    exp_annotations:
+      basis: "for=7 未满足：日均虽低于阈值线，但截止评估时点连续低于阈值线仅 6 天（第 8 天用量 5.0000 回到线上）"
+      ref_case: "G077"
+
+  - case_id: "R5-04"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "MD-0110"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 10
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2022-03-14"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 1.4286
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 10
+      basis: "for=10 恰好满足：截止评估时点连续低于阈值线 10 天（第 1–4 天用量 5.0000 高于阈值线）"
+    exp_annotations:
+      basis: "for=10 恰好满足：截止评估时点连续低于阈值线 10 天（第 1–4 天用量 5.0000 高于阈值线）"
+      ref_case: "G014"
+
+  - case_id: "R5-05"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7253"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 10
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-12-29"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "not_idle"
+        basis_rule: "R5"
+        recent_avg: 0.2143
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 8
+      basis: "for=10 未满足：截止评估时点连续低于阈值线仅 8 天（第 6 天用量 3.0000 达到阈值线即视为回到线上）"
+    exp_annotations:
+      basis: "for=10 未满足：截止评估时点连续低于阈值线仅 8 天（第 6 天用量 3.0000 达到阈值线即视为回到线上）"
+      ref_case: "G079"
+
+  - case_id: "R5-06"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7255"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2018-03-01"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "not_idle"
+        basis_rule: "R5"
+        recent_avg: 3
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "阈值线取等号不算低于：日均 3.0000 = 阈值线 3.0000，不满足严格小于，不判闲置"
+    exp_annotations:
+      basis: "阈值线取等号不算低于：日均 3.0000 = 阈值线 3.0000，不满足严格小于，不判闲置"
+
+  - case_id: "R5-07"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7014"
+    metric: "usage_count"
+    rule:
+      window_days: 21
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 21
+      start: "2025-05-12"
+      end: "2025-06-01"
+      baseline_start: "2025-04-21"
+      baseline_end: "2025-05-11"
+    ledger:
+      status: "在用"
+      install_date: "2020-01-23"
+    daily:
+      recent_start: "2025-05-12"
+      recent: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+      baseline_start: "2025-04-21"
+      baseline: [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8]
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 2
+        baseline_avg: 8
+        threshold_line: 2.4
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 2.4
+      trailing_below_days: 21
+      basis: "窗口 21 天：近21天日均 2.0000 < 基线 8.0000×0.30=2.4000"
+    exp_annotations:
+      basis: "窗口 21 天：近21天日均 2.0000 < 基线 8.0000×0.30=2.4000"
+      ref_case: "G037"
+
+  - case_id: "R5-08"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R5-idle"
+    device_code: "VN-7261"
+    metric: "usage_count"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 7
+      baseline_algorithm: "self_prev_window"
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2016-11-09"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    exp_alerts:
+      - verdict: "not_idle"
+        basis_rule: "R5"
+        recent_avg: 0.3571
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 4
+      basis: "复位后再 pending：前 9 天连续低于阈值线（当时已满足 for=7），第 10 天用量 5.0000 回到线上 → 持续时长计数复位；此后仅连续 4 天低于阈值线，未满 for=7，本期不判闲置"
+    exp_annotations:
+      basis: "复位后再 pending：前 9 天连续低于阈值线（当时已满足 for=7），第 10 天用量 5.0000 回到线上 → 持续时长计数复位；此后仅连续 4 天低于阈值线，未满 for=7，本期不判闲置"
+      ref_case: "G077"

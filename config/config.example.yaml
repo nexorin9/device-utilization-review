@@ -1,0 +1,142 @@
+# 设备使用强度判定系统 · 配置样例
+#
+# 复制为 config/config.yaml 后按院内实际情况修改。
+# 本文件只出现凭据的「环境变量键名」；令牌真值一律从环境变量读，
+# 不进本文件、不落盘、不进日志。键名可用 DUR_* 变量覆盖（见文件末尾）。
+
+server:
+  # 监听地址。默认只听本机，对外暴露由院内反向代理与等保策略承担。
+  addr: "127.0.0.1:8420"
+  read_timeout: "15s"
+  write_timeout: "30s"
+
+ingest:
+  # 设备采集接口基址（入站形态一：正式 HTTP 接口）
+  device_gateway_base_url: "http://device-gateway.hos.local:8080"
+  # 资产台账接口基址（入站形态三：权威实体源，同时承接状态回写 PATCH）
+  asset_base_url: "http://asset-ledger.hos.local:8080"
+  # 工单接口基址（出站：幂等派设备工单）
+  itsm_base_url: "http://itsm.hos.local:8080"
+  # HIS 检查台次聚合计数接口基址（入站：只读聚合，非 SQL 视图时的取法）
+  his_base_url: "http://his-view.hos.local:8080"
+  # HIS 只读 SQL 视图连接串（入站：只读视图时的取法，账号只读）
+  # 真值含口令时建议改用 HIS_DSN 环境变量注入，勿写在本文件里
+  his_dsn: ""
+  his_view: "V_DEVICE_CHECK_COUNT"
+  # 只读视图取法用的 database/sql 驱动名。驱动由部署方注册（注册驱动属于
+  # 部署动作：Oracle 驱动往往带 cgo 与客户端库依赖，不宜打进单一二进制）；
+  # 驱动没注册时这一路报「驱动未注册」并回退到上面的聚合计数接口
+  his_sql_driver: "oracle"
+  # 厂商文件投递目录（入站形态二：目录投递）
+  usage_inbox_dir: "data/usage-inbox"
+  request_timeout: "10s"
+  # 可重试错误（5xx / 超时）的最大重投次数
+  max_retries: 3
+  # 上游分页拉取的每页条数
+  page_size: 200
+
+store:
+  # 事实存储后端：sqlite | file
+  # sqlite 为主（纯 Go 驱动，无 cgo，内网装得上）；
+  # file 为纯标准库 JSONL 分片后端，内网无外网装不上驱动时用
+  backend: "sqlite"
+  path: "data/facts"
+  # 分片保留期（天），过期分片在确认水位越过后清理
+  retention_days: 180
+  # 分片粒度（天）
+  shard_days: 1
+  # 保底保留的最新分片数：基线要跟上一期比，全清了就没得算
+  min_keep_shards: 2
+
+evaluation:
+  # 持续评估周期：服务常驻，按此周期重算每台设备的近期使用强度
+  interval: "10m"
+  # 近期窗口天数（基线窗口等长）
+  window_days: 30
+  # 近期窗口最少有效天数，不足则判「数据不全」，不出闲置结论
+  min_coverage_days: 25
+  # 闲置阈值比例：近期日均 < 基线 × 阈值
+  # 须由设备科书面选定后确定；此为默认值，实际口径以规则 YAML 为准
+  threshold: 0.3
+  # 持续天数下限：命中须连续满足这么多天才进 firing
+  for_days: 7
+  # 命中条件消失后的保留期，超期才复位
+  keep_firing_for: "2h"
+  # 基线算法：self_prev_window（自身同期） | peer_window（同型号同科室设备池） | rolling_median（滚动中位数）
+  # 留空表示不启用闲置规则 —— 口径不替科室选，须设备科书面选定后写入
+  baseline_algorithm: ""
+  # 基线日均的分母口径：valid_days（缺采样的日子不进分母）| natural_days（缺采样按 0 计入分母）
+  # 由设备科书面选定；两种口径在同一批数据上会算出不同的基线值
+  baseline_denominator: "valid_days"
+  # 基线窗口的对齐方式：weekday（与近期窗口逐日同星期几）| adjacent（紧邻的上一段等长窗口）
+  # 窗口不是 7 的整数倍时，两种口径可能给出相反的结论，见 docs/architecture.md §15.7
+  baseline_alignment: "weekday"
+  # 新装设备观察期天数，未满观察期不判闲置（避免头号误报来源）
+  observation_days: 60
+  # 每条判定最多列出的证据行数
+  max_evidence: 8
+
+rules:
+  # 规则集目录（声明式规则 YAML）
+  dir: "config/rules"
+  # 当前规则集版本号；每条判定都记录产出它的版本，历史结论可按版本重放
+  version: ""
+
+report:
+  # 月度清单与证据附页的导出目录
+  out_dir: "reports"
+
+dispatch:
+  # 出站写回层（派单 / 台账回写）的退避重投与待写回队列参数
+  # 总尝试次数（含首次外呼）：5xx 与超时才重投；上游拒绝（422）与台账被改
+  # （409）不重试，直接进冲突队列等人裁决
+  retry_attempts: 3
+  # 首次退避基数：第 n 次退避等 base × 2^(n-1)，封顶在 retry_max_delay
+  retry_base_delay: "200ms"
+  # 单次退避上限：第 10 次重投要等半小时的话，这条结论早就过期了
+  retry_max_delay: "2s"
+  # 抖动种子：同一颗种子必然给出同一条退避序列（交材料时能照着重跑）
+  # 换种子 = 换一条序列（把同时重投的请求错开），不换 = 完全可复现
+  retry_seed: 20261126
+  # 抖动比例（相对本次退避时长，0 ~ 1）：0 = 不抖动
+  retry_jitter_ratio: 0.2
+  # 待写回队列路径：重投用尽后请求落在这里，等下一轮重投器到点再发
+  pending_queue_path: "data/dispatch/pending.json"
+  # 待写回队列容量上限（条）：满了报可重试错误且本条不受理，请求不丢
+  pending_queue_capacity: 500
+
+credentials:
+  # 凭据位：这里只写环境变量「键名」，令牌真值从对应环境变量读
+  device_gateway_token_env: "DEVICE_GATEWAY_TOKEN"
+  asset_token_env: "ASSET_TOKEN"
+  itsm_token_env: "ITSM_TOKEN"
+  his_token_env: "HIS_TOKEN"
+
+# 环境变量覆盖（优先级高于本文件）。同名机器用同一份配置文件即可。
+# DUR_SERVER_ADDR
+# DUR_INGEST_DEVICE_GATEWAY_BASE_URL
+# DUR_INGEST_ASSET_BASE_URL
+# DUR_INGEST_ITSM_BASE_URL
+# DUR_INGEST_HIS_BASE_URL
+# DUR_INGEST_HIS_SQL_DRIVER
+# DUR_INGEST_USAGE_INBOX_DIR
+# DUR_INGEST_REQUEST_TIMEOUT
+# DUR_STORE_BACKEND
+# DUR_STORE_PATH
+# DUR_STORE_RETENTION_DAYS
+# DUR_STORE_MIN_KEEP_SHARDS
+# DUR_EVALUATION_INTERVAL
+# DUR_EVALUATION_WINDOW_DAYS
+# DUR_EVALUATION_THRESHOLD
+# DUR_EVALUATION_FOR_DAYS
+# DUR_EVALUATION_BASELINE_ALGORITHM
+# DUR_RULES_DIR
+# DUR_RULES_VERSION
+# DUR_REPORT_OUT_DIR
+# DUR_DISPATCH_RETRY_ATTEMPTS
+# DUR_DISPATCH_RETRY_BASE_DELAY
+# DUR_DISPATCH_RETRY_MAX_DELAY
+# DUR_DISPATCH_RETRY_SEED
+# DUR_DISPATCH_RETRY_JITTER_RATIO
+# DUR_DISPATCH_PENDING_QUEUE_PATH
+# DUR_DISPATCH_PENDING_QUEUE_CAPACITY

@@ -1,0 +1,191 @@
+/* ============================================================================
+ * 医学装备科设备使用强度判定系统 · 设计令牌（唯一真源）
+ * ----------------------------------------------------------------------------
+ * 硬约束：uis/UI_BASELINE.md
+ * 主题结构：:root = 深色（默认，面向长时间盯屏的高密度监控台）
+ *           [data-theme="light"] = 浅色（独立令牌组，逐值写死，非反相计算）
+ * 纪律：除 0 / 1px / 100% 外，产品代码里不得出现裸色值、裸字号、裸间距。
+ * 改动本文件即改全站外观；改完请同步 docs/DESIGN.md。
+ * ========================================================================== */
+
+/* === 1. 字体栈（不联网加载中文字体，院内网出不去） ====================== */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "HarmonyOS Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* 字号阶梯（基线第二级；Web 端一律 rem，16px 根字号下等值于基线 px 值） */
+  --text-2xs: 0.6875rem;   /* 11px 辅助标记、单位、轴标签 */
+  --text-xs: 0.75rem;      /* 12px 表头、辅助说明、标签 */
+  --text-sm: 0.8125rem;    /* 13px 表格正文、紧凑列表 */
+  --text-base: 0.875rem;   /* 14px 正文、表单、按钮 */
+  --text-lg: 1rem;         /* 16px 区块标题、强调正文 */
+  --text-xl: 1.25rem;      /* 20px 小节标题 */
+  --text-2xl: 1.625rem;    /* 26px 页面主标题 */
+  --text-3xl: 2rem;        /* 32px 概览数字 */
+
+  --line-height-tight: 1.25;  /* 标题 */
+  --line-height-base: 1.5;    /* 正文 */
+  --line-height-table: 1.35;  /* 表格 */
+  --line-height-figure: 1.1;  /* 数字卡片 */
+}
+
+/* === 2. 间距（4 基数、8 为主格） ========================================= */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --layout-sidebar-width: 240px;
+  --layout-content-max: 1280px;
+  --layout-drawer-width: 420px;
+  /* 浏览树列宽：三级浏览（科室 → 类别 → 设备）与设备表并排时的左栏宽度。
+     定得比侧边导航窄一档：它是「定位工具」，设备表才是这一屏的主角。 */
+  --layout-tree-width: 15rem;
+  --table-head-height: 40px;
+  --table-row-height: 36px;
+  --table-row-height-compact: 32px;
+  --table-row-height-active: 44px;
+}
+
+/* === 3. 圆角与阴影 ======================================================= */
+:root {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);           /* 卡片 */
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.42);          /* 浮层 / 证据抽屉 */
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.52);         /* 模态 */
+}
+
+/* === 4. 动效（四档时长；仅用于三处，见 docs/DESIGN.md） =================== */
+:root {
+  --duration-120: 120ms;
+  --duration-180: 180ms;
+  --duration-240: 240ms;
+  --duration-320: 320ms;
+
+  /* 加载骨架的呼吸：唯一的循环动效，只在「正在取数」时可见。
+   * 降级时归零（见本文件末尾的 prefers-reduced-motion 块）。 */
+  --duration-skeleton: 1600ms;
+
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: ease-in-out;
+}
+
+/* === 5. 层级 ============================================================= */
+:root {
+  --z-drawer: 40;
+  --z-toast: 50;
+  --z-modal: 60;
+}
+
+/* === 6. 深色主题（默认） ================================================= */
+:root {
+  /* 中性层 */
+  --color-bg: #0f1115;
+  --color-surface: #171a21;
+  --color-surface-raised: #1d2129;
+  --color-surface-hover: #1f242c;
+  --color-surface-sunken: #12151b;
+  --color-border: #262b36;
+  --color-border-strong: #626a76;
+  --color-text: #e6e9ef;
+  --color-text-muted: #9aa3b2;
+  --color-text-placeholder: #6b7686;
+
+  /* 主色：医院识别色深青（只用于主按钮、选中态、关键数据） */
+  --color-primary: #35a9a2;
+  --color-primary-hover: #46bab3;
+  --color-primary-active: #2a8f89;
+  --color-on-primary: #06201f;
+  --color-primary-bg: rgba(53, 169, 162, 0.14);
+
+  /* 语义四色：状态专用，不得挪用为装饰；颜色不得单独承载含义，须同时带图标或文字 */
+  --color-success: #3fb950;
+  --color-success-bg: rgba(63, 185, 80, 0.14);
+  --color-warning: #d29922;
+  --color-warning-bg: rgba(210, 153, 34, 0.14);
+  --color-danger: #f0645a;
+  --color-danger-bg: rgba(240, 100, 90, 0.14);
+  --color-info: #58a6ff;
+  --color-info-bg: rgba(88, 166, 255, 0.14);
+
+  /* 焦点环与遮罩 */
+  --color-ring: #58a6ff;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --color-overlay: rgba(6, 8, 12, 0.62);
+
+  /* 描边宽度：强调色左标条与链接下划线偏移
+     （除 0 / 1px / 100% 外，产品代码里不写裸 px 长度） */
+  --border-accent-width: 3px;
+  --link-underline-offset: 2px;
+
+  /* 禁用态 */
+  --color-disabled-bg: #1a1e25;
+  --color-disabled-text: #5c6572;
+}
+
+/* === 7. 浅色主题（独立令牌组：逐值写死，不做反相计算） ================== */
+[data-theme="light"] {
+  --color-bg: #f7f8f8;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-hover: #f1f3f5;
+  --color-surface-sunken: #f0f2f3;
+  --color-border: #e3e7ea;
+  --color-border-strong: #8b929c;
+  --color-text: #1a1f24;
+  --color-text-muted: #5b6670;
+  --color-text-placeholder: #98a2ac;
+
+  --color-primary: #0f6e68;
+  --color-primary-hover: #0c5c57;
+  --color-primary-active: #094b47;
+  --color-on-primary: #ffffff;
+  --color-primary-bg: rgba(15, 110, 104, 0.1);
+
+  --color-success: #067647;
+  --color-success-bg: rgba(6, 118, 71, 0.1);
+  --color-warning: #b54708;
+  --color-warning-bg: rgba(181, 71, 8, 0.1);
+  --color-danger: #b42318;
+  --color-danger-bg: rgba(180, 35, 24, 0.1);
+  --color-info: #175cd3;
+  --color-info-bg: rgba(23, 92, 211, 0.1);
+
+  --color-ring: #175cd3;
+  --color-overlay: rgba(26, 31, 36, 0.42);
+
+  --color-disabled-bg: #eef0f1;
+  --color-disabled-text: #a8b0b8;
+
+  --shadow-1: 0 1px 2px rgba(26, 31, 36, 0.06);
+  --shadow-2: 0 6px 20px rgba(26, 31, 36, 0.12);
+  --shadow-3: 0 16px 40px rgba(26, 31, 36, 0.18);
+}
+
+/* === 8. 动效降级：命中系统「减少动态效果」时全部时长归零 ================== */
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme="light"] {
+    --duration-120: 0ms;
+    --duration-180: 0ms;
+    --duration-240: 0ms;
+    --duration-320: 0ms;
+    --duration-skeleton: 0ms;
+  }
+}

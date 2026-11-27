@@ -1,0 +1,14 @@
+# 《设备使用情况与闲置设备清单》真实导出片段（2026-06 期，36 列表头，8 行）
+# 来源：./bin/device-utilization-review monthly --samples data/terminal-session/inbox --period 2026-06
+# 列数 36，为便于阅读此处只保留其中 12 列（period/device_code/asset_no/device_name/dept_name/
+# verdict/recent_avg/baseline_value/threshold/basis_clause_id/evidence_count/evidence_refs/rule_set_version）
+# 完整 36 列的导出文件见 README「输出样例」小节命令。
+period,device_code,asset_no,device_name,dept_name,verdict,recent_avg,baseline_value,threshold,basis_clause_id,evidence_count,evidence_refs,rule_set_version
+2026-06,MD-0036,ZC-2019-0044,超声骨密度仪,骨密度室,not_idle,1.0333,2.0000,0.3000,R5,61,vendor_usage_20260630.csv:150 vendor_usage_20260630.csv:151 vendor_usage_20260630.csv:152 …,2026-01-20
+2026-06,MD-0033,ZC-2021-0188,64排螺旋CT,影像科,insufficient_data,0.0000,8.0000,0.3000,R7,60,vendor_usage_20260630.csv:90 vendor_usage_20260630.csv:91 vendor_usage_20260630.csv:92 …,2026-01-20
+2026-06,MD-0032,ZC-2022-0308,全身超声诊断仪,超声科,idle,2.0000,12.0000,0.3000,R5,60,vendor_usage_20260630.csv:60 vendor_usage_20260630.csv:61 vendor_usage_20260630.csv:62 …,2026-01-20
+2026-06,MD-0038,ZC-2022-0350,全自动生化分析仪,检验科,idle,0.0000,5.0000,0.3000,R5,60,vendor_usage_20260630.csv:180 vendor_usage_20260630.csv:181 vendor_usage_20260630.csv:182 …,2026-01-20
+2026-06,VN-8821,ZC-2023-0417,数字化X线摄影机,放射科,not_idle,6.0000,6.0000,0.3000,R5,60,vendor_usage_20260630.csv:30 vendor_usage_20260630.csv:31 vendor_usage_20260630.csv:32 …,2026-01-20
+2026-06,MD-0039,ZC-2023-0433,钬激光碎石机,泌尿外科,idle,0.0000,1.0000,0.3000,R5,60,vendor_usage_20260630.csv:240 vendor_usage_20260630.csv:241 vendor_usage_20260630.csv:242 …,2026-01-20
+2026-06,MD-0034,ZC-2024-0522,血液透析机,血液净化科,not_idle,3.0000,3.0000,0.3000,R5,60,vendor_usage_20260630.csv:120 vendor_usage_20260630.csv:121 vendor_usage_20260630.csv:122 …,2026-01-20
+2026-06,MD-0037,ZC-2025-0601,移动式DR,急诊影像科,insufficient_data,0.6667,1.0000,0.3000,R7,50,vendor_usage_20260630.csv:210 vendor_usage_20260630.csv:211 vendor_usage_20260630.csv:212 …,2026-01-20

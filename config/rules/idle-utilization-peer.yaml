@@ -1,0 +1,48 @@
+# 医学装备科 · 设备闲置嫌疑判定口径（规则集样例 · 同类设备同期）
+#
+# **这份文件是样例口径，不是已生效口径。** 跟 `idle-utilization.yaml` 一样：
+# 阈值与基线属于设备科口径，须由设备科书面选定后改写本文件，再跑 `rulecheck`
+# 离线规则单测，不全绿不允许热加载到在跑的规则集。
+#
+# **为什么单独一个规则集**：一份《设备使用情况与闲置设备清单》只能有一种口径。
+# 自身同期与同类设备同期混在一个规则集里，同一张表上「跟谁比」逐行都不一样，
+# 加载就被拒（RULE_SET_BASELINE_CONFLICT）。两种口径要分别出清单，就分成两个
+# 规则集，一次只让一版口径生效。
+#
+# 文件名即规则集 id：加载时文件名与文件里的 rule_set_id 必须一致。
+
+rule_set_id: "idle-utilization-peer"
+version: "2026-01-20"
+effective_at: "2026-01-20T00:00:00Z"
+# 引用的基线口径版本：这一版口径是「同类设备同期」，登记在 config/baseline/ 里。
+baseline_version: "bv-peer-2026-01-15"
+description: "近 N 天日均使用量低于同型号同科室设备池同期水平一定比例，判为闲置嫌疑"
+
+# 完备度口径（R7）：与自身同期那版保持同一套判据 —— 两份清单分开跑，
+# 但「数据够不够下结论」的口径必须一样，否则同一台设备在两份清单上一个
+# 判数据不全、一个判闲置，设备科没法解释。
+completeness:
+  version: "cp-2026-01-20"
+  min_coverage_days: 25
+  min_baseline_days: 0
+  max_gap_days: 0
+  dirty_ratio_threshold: 0.25
+  require_adjudicated: true
+
+rules:
+  # 同类设备同期：跟同型号同科室的设备池同期比。
+  # 池内他机的量只作参照，不并入本台使用量（R2）。
+  - rule_id: "R5-idle-peer"
+    expr: "avg_over_time(usage_count[30d]) < baseline_peer(usage_count[90d]) * 0.25"
+    for: "14d"
+    baseline: "peer_window"
+    threshold: 0.25
+    exclusions:
+      - "调拨在途"
+      - "返修停机"
+      - "季节性停用"
+      - "观察期未满"
+    labels:
+      severity: "info"
+      category: "同类设备参照"
+      basis: "R5"

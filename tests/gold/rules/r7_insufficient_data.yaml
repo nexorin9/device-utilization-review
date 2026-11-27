@@ -1,0 +1,458 @@
+# R7 数据完备度 · 规则离线用例集
+#
+# 覆盖四类不完备情形（采集缺口 / 脏行超阈 / 歧义未决 / 样本不足）、
+# 编码异常与基线为空，外加一条「数据齐全不得误报不完备」的守卫用例。
+#
+# 用例格式对齐源仓库 app/vmalert-tool/unittest（eval_time / group_name /
+# alertname / exp_alerts / exp_annotations），只借鉴格式、不复制代码。
+#
+# 每条用例都写了 completeness_policy：这批用例受**完备度口径**约束 ——
+# 热更新闸门会用候选规则集里的完备度口径把它们重算一遍，结论翻了就把
+# 热更新挡下来（改口径要先改这批用例）。没有这一行的用例与完备度无关。
+
+rule_set: "rules/idle-v1.yaml"
+cases:
+  - case_id: "R7-01"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7241"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2018-03-04"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, null, null, null, null, null, null, null, null, null]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "采集缺口"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "近 14 天仅 5 天有流水（覆盖 5/14 < 最低覆盖 12 天），判数据不全，不出闲置结论"
+    exp_annotations:
+      basis: "近 14 天仅 5 天有流水（覆盖 5/14 < 最低覆盖 12 天），判数据不全，不出闲置结论"
+      ref_case: "G071"
+
+  - case_id: "R7-02"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "MD-0232"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-06-25"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 7
+      total_rows: 24
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "脏行超阈"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "流水 24 行中 7 行脏行（29.17% > 25.00%），覆盖度够但可信度不足，判数据不全"
+    exp_annotations:
+      basis: "流水 24 行中 7 行脏行（29.17% > 25.00%），覆盖度够但可信度不足，判数据不全"
+      ref_case: "G072"
+
+  - case_id: "R7-03"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7243"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-09-02"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "采集缺口"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "近 14 天无任何流水（覆盖 0/14），可能是设备停用也可能是采集断连，两者必须区分，不出闲置结论"
+    exp_annotations:
+      basis: "近 14 天无任何流水（覆盖 0/14），可能是设备停用也可能是采集断连，两者必须区分，不出闲置结论"
+      ref_case: "G073"
+
+  - case_id: "R7-04"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "MD-0234"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-10-06"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, null, null, null, null, null, null, null, null, null, null, null]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 8
+      total_rows: 24
+      encoding_errors: 8
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "编码异常"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "GB18030 非法字节导致 8 行未解码（33.33% > 25.00%），剩余覆盖 3/14 天，主因记编码异常"
+    exp_annotations:
+      basis: "GB18030 非法字节导致 8 行未解码（33.33% > 25.00%），剩余覆盖 3/14 天，主因记编码异常"
+      ref_case: "G074"
+
+  - case_id: "R7-05"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7245"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2015-05-20"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+      baseline_start: "2025-05-05"
+      baseline: []
+    ingest:
+      dirty_rows: 0
+      total_rows: 14
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "基线无有效使用量"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 0
+      trailing_below_days: 0
+      basis: "近期日均 5.0000 但同期基线窗口无流水（基线 0.0000），没有可比基线，不能拿 0 当基线去比"
+    exp_annotations:
+      basis: "近期日均 5.0000 但同期基线窗口无流水（基线 0.0000），没有可比基线，不能拿 0 当基线去比"
+      ref_case: "G075"
+
+  - case_id: "R7-06"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7301"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2013-09-24"
+    binding:
+      status: "ambiguous"
+      candidates: ["ZC-2013-2201", "ZC-2014-2202"]
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "ambiguous"
+        basis_rule: "R3"
+        reason: "绑定歧义未决"
+    exp_basis:
+      rule_id: "R3"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "厂商编号命中 2 条台账候选，人工裁决前事实行不并入任何设备，不出闲置结论"
+    exp_annotations:
+      basis: "厂商编号命中 2 条台账候选，人工裁决前事实行不并入任何设备，不出闲置结论"
+      ref_case: "G065"
+
+  - case_id: "R7-07"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7001"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2019-06-20"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "idle"
+        basis_rule: "R5"
+        recent_avg: 0
+        baseline_avg: 10
+        threshold_line: 3
+    exp_basis:
+      rule_id: "R5"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 14
+      basis: "守卫用例：数据齐全（覆盖 14/14、脏行 0、绑定唯一）时不得误报 insufficient_data，应按 R5 判闲置"
+    exp_annotations:
+      basis: "守卫用例：数据齐全（覆盖 14/14、脏行 0、绑定唯一）时不得误报 insufficient_data，应按 R5 判闲置"
+      ref_case: "G001"
+
+  # R7-08：覆盖不足但**尾部没停** —— 采集断在中间又补上了。
+  #
+  # 这一条是「最低覆盖天数」这条阈值唯一真正起作用的场景：把覆盖下限
+  # 放宽到 0，它就会翻成闲置嫌疑，热更新闸门必须挡住。R7-01 那类「尾部
+  # 停摆」的用例放宽覆盖天数也翻不了 —— 尾部中断那条产品级安全底线兜着。
+  - case_id: "R7-08"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7288"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 12
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2017-11-02"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [10, null, null, 10, null, null, null, null, null, null, null, null, null, 10]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "采集缺口"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "近 14 天仅 3 天有流水（覆盖 3/14 < 最低覆盖 12 天），判数据不全，不出闲置结论；采集在中间断过、末尾仍在报，故尾部中断不成立"
+    exp_annotations:
+      basis: "近 14 天仅 3 天有流水（覆盖 3/14 < 最低覆盖 12 天），判数据不全，不出闲置结论；采集在中间断过、末尾仍在报，故尾部中断不成立"
+
+  # R7-09：尾部停摆但**覆盖天数够** —— 采集停了，结论必须停。
+  #
+  # 覆盖够（11/8）说明「缺了多少天」这条阈值抓不住它；抓住它的是尾部
+  # 中断那条底线：贴着评估时点连续 3 天没有新数据，采集侧就是停了 ——
+  # 停了就不能说设备闲，只能说这一期判不了。
+  - case_id: "R7-09"
+    eval_time: "2025-06-01T00:00:00Z"
+    group_name: "device"
+    alertname: "R7-insufficient"
+    device_code: "VN-7299"
+    metric: "usage_count"
+    completeness_policy: "cp-2026-01-20"
+    rule:
+      window_days: 14
+      threshold: 0.3
+      for_days: 0
+      baseline_algorithm: "self_prev_window"
+      min_coverage_days: 8
+      dirty_ratio_threshold: 0.25
+    window:
+      days: 14
+      start: "2025-05-19"
+      end: "2025-06-01"
+      baseline_start: "2025-05-05"
+      baseline_end: "2025-05-18"
+    ledger:
+      status: "在用"
+      install_date: "2016-05-19"
+    daily:
+      recent_start: "2025-05-19"
+      recent: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, null, null, null]
+      baseline_start: "2025-05-05"
+      baseline: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    ingest:
+      dirty_rows: 0
+      total_rows: 28
+      encoding_errors: 0
+    exp_alerts:
+      - verdict: "insufficient_data"
+        basis_rule: "R7"
+        reason: "采集缺口"
+    exp_basis:
+      rule_id: "R7"
+      metric: "usage_count"
+      baseline_algorithm: "self_prev_window"
+      threshold: 0.3
+      threshold_line: 3
+      trailing_below_days: 0
+      basis: "最近一次流水 2025-05-29，此后 3 天没有新数据进来（尾部中断上限 3 天），判数据不全，不出闲置结论"
+    exp_annotations:
+      basis: "最近一次流水 2025-05-29，此后 3 天没有新数据进来（尾部中断上限 3 天），判数据不全，不出闲置结论"

@@ -1,0 +1,46 @@
+# 运行时数据与本地库
+data/
+logs/
+*.log
+
+# 运行期产物（判定清单、对比结果等由任务产出，不入版本库）
+# 例外：gold-matrix 三份是「判得对」的唯一证据，随仓库发布，不受清理影响
+reports/*
+!reports/gold-matrix.json
+!reports/gold-matrix.md
+!reports/gold-mistakes.jsonl
+
+# 凭据：只允许提交 .env.example
+.env
+.env.*
+!.env.example
+
+# 院内实际配置（含院内地址与凭据位）：只提交 config.example.yaml
+config/config.yaml
+config/*.local.yaml
+
+# 构建产物
+bin/
+dist/
+build/
+target/
+node_modules/
+coverage/
+*.exe
+
+# 本地虚拟环境
+venv/
+.venv/
+
+# 缓存
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vendor/
+
+# 编排层元数据
+score.json
+progress.txt
+
+.DS_Store

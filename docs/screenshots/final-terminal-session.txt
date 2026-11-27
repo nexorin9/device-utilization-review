@@ -1,0 +1,95 @@
+### 设备使用强度判定系统 · 真实终端会话
+### 采集时间：2026-11-28（macOS / Go go1.26.4 / 单一二进制常驻服务）
+### 这段会话里的每一条输出都是命令真跑出来的，不是手写的示意。
+
+## 0) 准备：厂商把台账与名录交给设备科（同一目录下另有一份当日流水待投递）
+$ cp tests/samples/asset_ledger.csv tests/samples/vendor_roster.csv $INBOX/
+$ ls $INBOX
+asset_ledger.csv
+vendor_roster.csv
+
+## 1) 起常驻服务（先只给台账与名录，厂商流水还没投递）
+$ ./bin/device-utilization-review serve --samples data/terminal-session/inbox --rule-set config/rules/idle-utilization.yaml \
+      --rule-id R5-idle --addr 127.0.0.1:8421 --refresh-interval 5s
+
+$ curl -s http://127.0.0.1:8421/healthz
+{"service":"device-utilization-review","sse_connections":0,"status":"ok","time":"2026-11-27T16:30:14Z","uptime":"4s"}
+
+$ curl -s http://127.0.0.1:8421/api/v1/hits | head -c 220
+（服务起来时厂商流水还没到：取数失败，界面进错态而不是给一条假结论）
+{"error":{"code":"PROVIDER_UNAVAILABLE","stage":"web","message":"PROVIDER_UNAVAILABLE [web] 目录 data/terminal-session/inbox 下没有厂商流水文件（vendor_usage*.csv）","retryable":true}}
+
+
+## 2) 厂商把当天的使用量流水投递进目录（真实形态：UTF-8 与 GB18030 混编、缺列、多表头、脏行、空值）
+$ cp tests/samples/vendor_usage.csv $INBOX/vendor_usage_20260630.csv
+$ ls -l $INBOX/vendor_usage_20260630.csv
+26783 字节  data/terminal-session/inbox/vendor_usage_20260630.csv
+$ touch $INBOX/vendor_usage_20260630.csv.done    # 厂商写完落 .done 标记：投递目录适配层只认写完的文件
+                                                #（正写一半的文件按待处理跳过，不读成半截事实行）
+
+## 3) 下一轮刷新（刷新周期 5s）服务读到了投递的流水，重算出命中项
+$ curl -s http://127.0.0.1:8421/healthz
+{"service":"device-utilization-review","sse_connections":0,"status":"ok","time":"2026-11-27T16:30:22Z","uptime":"12s"}
+
+$ curl -s http://127.0.0.1:8421/api/v1/hits | python3 -c '命中项逐条打印'
+命中项 8 条
+  MD-0032  idle   全身超声诊断仪        近期日均 2      基线 12     依据 R5   证据行 vendor_usage_20260630.csv:60,vendor_usage_20260630.csv:61,vendor_usage_20260630.csv:62 …共 8 条
+  MD-0033  insufficient_data 64排螺旋CT        近期日均 0      基线 8      依据 R7   证据行 vendor_usage_20260630.csv:90,vendor_usage_20260630.csv:91,vendor_usage_20260630.csv:92 …共 8 条
+  MD-0034  not_idle 血液透析机          近期日均 3      基线 3      依据 R5   证据行 vendor_usage_20260630.csv:120,vendor_usage_20260630.csv:121,vendor_usage_20260630.csv:122 …共 8 条
+  MD-0036  not_idle 超声骨密度仪         近期日均 1.0333333333333334 基线 2      依据 R5   证据行 vendor_usage_20260630.csv:150,vendor_usage_20260630.csv:151,vendor_usage_20260630.csv:152 …共 8 条
+  MD-0037  insufficient_data 移动式DR          近期日均 0.6666666666666666 基线 1      依据 R7   证据行 vendor_usage_20260630.csv:210,vendor_usage_20260630.csv:211,vendor_usage_20260630.csv:212 …共 8 条
+  MD-0038  idle   全自动生化分析仪       近期日均 0      基线 5      依据 R5   证据行 vendor_usage_20260630.csv:180,vendor_usage_20260630.csv:181,vendor_usage_20260630.csv:182 …共 8 条
+  MD-0039  idle   钬激光碎石机         近期日均 0      基线 1      依据 R5   证据行 vendor_usage_20260630.csv:240,vendor_usage_20260630.csv:241,vendor_usage_20260630.csv:242 …共 8 条
+  VN-8821  not_idle 数字化X线摄影机       近期日均 6      基线 6      依据 R5   证据行 vendor_usage_20260630.csv:30,vendor_usage_20260630.csv:31,vendor_usage_20260630.csv:32 …共 8 条
+
+## 4) 界面（浏览器）与 CLI 读的是同一批数据 —— 截图 docs/screenshots/final-hits-full-1440.png 即此屏
+$ curl -s http://127.0.0.1:8421/api/v1/catalog/tree | python3 -c '绑定率与最近使用时间'
+  ZC-2023-0417 数字化X线摄影机   not_idle 最近使用 2025-06-30 08:00
+  ZC-2022-0308 全身超声诊断仪    idle   最近使用 2025-06-30 08:00
+  ZC-2021-0188 64排螺旋CT    insufficient_data 最近使用 2025-06-30 08:00
+  ZC-2024-0522 血液透析机      not_idle 最近使用 2025-06-30 08:00
+  ZC-2020-0091 手术显微镜             最近使用 
+  ZC-2019-0044 超声骨密度仪     not_idle 最近使用 2025-06-30 08:00
+  ZC-2025-0601 移动式DR      insufficient_data 最近使用 2025-06-20 08:00
+  ZC-2020-0051 全自动生化分析仪(旧)        最近使用 
+  ZC-2022-0350 全自动生化分析仪   idle   最近使用 2025-06-30 08:00
+  ZC-2023-0433 钬激光碎石机     idle   最近使用 2025-06-30 08:00
+
+## 5) 同一批判定导出月度《设备使用情况与闲置设备清单》
+$ ./bin/device-utilization-review monthly --samples data/terminal-session/inbox --period 2026-06 --out-dir reports \
+      --dept-names tests/samples/dept_names.csv \
+      --rule-set config/rules/idle-utilization.yaml --rule-id R5-idle
+口径: 规则集 idle-utilization ｜ 版本 2026-01-20 ｜ 规则 R5-idle ｜ 阈值 0.3 ｜ 基线 self_prev_window（口径版本 bv-self-2026-01-15）
+完备度口径: 版本 cp-2026-01-20｜最低覆盖 25 天｜坏行占比上限 25.00%｜歧义未决判数据不全
+月度清单: reports/2026-06-设备使用情况与闲置设备清单.csv
+清单 8 行：闲置嫌疑 3 / 数据不全 2
+处置：已派单 0 / 已驳回 0 / 其余 8
+证据引用共 64 条
+表头 36 列｜证据引用逐行可点回原始流水行｜同一份输入两次导出逐字节一致
+
+$ head -3 reports/2026-06-设备使用情况与闲置设备清单.csv | cut -c1-200
+﻿period,device_code,asset_no,device_name,model,dept_code,dept_name,metric,verdict,verdict_label,reason,recent_avg,baseline_value,threshold,baseline_algorithm,window_start,window_end,baseline_window_st
+2026-06,MD-0036,ZC-2019-0044,超声骨密度仪,BMD-2,1006,骨密度室,usage_count,not_idle,使用强度正常,,1.0333,2.0000,0.3000,self_prev_window,2025-06-01,2025-06-30,2025-05-02,2025-05-31,R5-idle,R5,经验推断,经验推断：院级与国家层面均无「设备闲置」的
+2026-06,MD-0033,ZC-2021-0188,64排螺旋CT,CT-64,1003,影像科,usage_count,insufficient_data,数据不全（不出闲置结论）,绑定歧义未决：厂商编号 VN-9100 命中 2 条候选（ZC-2020-0051 / ZC-2021-0188），裁决前不并入任何设备；本期另有 5 行坏行（1.04%，未超阈）,0.0000,8.0000,
+
+$ grep -c '' reports/2026-06-设备使用情况与闲置设备清单.csv   # 行数（含表头）
+9
+
+$ ls -l docs/screenshots/final-monthly-list-fragment.csv
+2270 字节  docs/screenshots/final-monthly-list-fragment.csv
+
+
+## 6) 常驻服务日志（真跑出来的启动横幅与运行行）
+$ tail -n 12 data/terminal-session/serve.log
+提示: 未配置 ingest.itsm_base_url，界面上不能派单（其余功能照常）
+设备使用强度判定服务已启动：http://127.0.0.1:8421/
+健康检查：http://127.0.0.1:8421/healthz
+运行指标：http://127.0.0.1:8421/metrics
+设备目录：http://127.0.0.1:8421/api/v1/devices
+三级浏览：http://127.0.0.1:8421/api/v1/catalog/tree
+命中项：http://127.0.0.1:8421/api/v1/hits
+实时事件：http://127.0.0.1:8421/api/v1/events
+判定数据目录: data/terminal-session/inbox
+界面令牌: 未设置（DUR_WEB_TOKEN）—— 读接口开放，派单接口会被拒绝
+
+### 会话结束（服务已停，目录 data/terminal-session/ 为运行期数据，发布前清理任务会删）

@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>设备使用强度判定 · 医学装备科</title>
+<!-- 令牌先行：tokens.css 是唯一真源（design-system/tokens.css），styles.css 只写 var(--token) -->
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<!--
+  应用外壳：顶部状态条 + 左侧三视图导航 + 设备目录主区 + 右侧证据抽屉。
+  设备目录视图接的是真数据（左树右表，同一期同一份）：三级浏览树取自
+  /api/v1/catalog/tree，设备表取自 /api/v1/devices。
+  证据抽屉默认收起（data-drawer="closed"）—— 抽屉是补充说明，设备表才是
+  这一屏的主角；选中判定后由脚本切成 open。
+-->
+<div class="app" id="app" data-view="devices" data-drawer="closed">
+
+  <!-- === 顶部状态条 ========================================================= -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="icon icon-lg"><use href="/static/icons/lucide.svg#i-activity"/></svg>
+      </span>
+      <span class="brand-text">
+        <strong class="brand-name">设备使用强度判定</strong>
+        <span class="brand-sub">医学装备科</span>
+      </span>
+    </div>
+
+    <dl class="status-strip" aria-label="服务状态摘要">
+      <div class="status-item">
+        <dt class="status-label"><svg class="icon"><use href="/static/icons/lucide.svg#i-server"/></svg>服务</dt>
+        <dd class="status-value" id="status-service"><span class="dot dot-success" aria-hidden="true"></span>运行中</dd>
+      </div>
+      <div class="status-item">
+        <dt class="status-label"><svg class="icon"><use href="/static/icons/lucide.svg#i-database"/></svg>采集水位</dt>
+        <dd class="status-value status-value-muted" id="status-watermark">待接入</dd>
+      </div>
+      <div class="status-item">
+        <dt class="status-label"><svg class="icon"><use href="/static/icons/lucide.svg#i-link"/></svg>绑定率</dt>
+        <dd class="status-value status-value-muted" id="status-bindrate">待接入</dd>
+      </div>
+      <div class="status-item">
+        <dt class="status-label"><svg class="icon"><use href="/static/icons/lucide.svg#i-clock"/></svg>上次评估</dt>
+        <dd class="status-value status-value-muted" id="status-eval">待接入</dd>
+      </div>
+    </dl>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-icon nav-toggle" id="nav-toggle" aria-label="收起视图导航" aria-expanded="true" aria-controls="sidenav">
+        <svg class="icon"><use href="/static/icons/lucide.svg#i-menu"/></svg>
+      </button>
+      <button type="button" class="btn btn-ghost" id="theme-toggle" aria-label="切换浅色主题">
+        <svg class="icon" id="theme-icon"><use href="/static/icons/lucide.svg#i-moon"/></svg>
+        <span class="btn-text">浅色</span>
+      </button>
+      <button type="button" class="btn btn-primary" id="refresh">
+        <svg class="icon"><use href="/static/icons/lucide.svg#i-refresh-cw"/></svg>
+        <span class="btn-text">刷新</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-body">
+
+    <!-- === 左侧三视图导航 ================================================== -->
+    <nav class="sidenav" id="sidenav" aria-label="视图导航">
+      <p class="nav-title">视图</p>
+      <ul class="nav-list">
+        <li>
+          <button type="button" class="nav-item is-active" data-view-target="devices" aria-current="page">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-layout-grid"/></svg>
+            <span class="nav-item-text">设备目录</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item" data-view-target="hits">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-list-checks"/></svg>
+            <span class="nav-item-text">命中项</span>
+            <span class="nav-badge" id="badge-hits">—</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item" data-view-target="cardinality">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-bar-chart"/></svg>
+            <span class="nav-item-text">维度基数</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item" data-view-target="interruptions">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-power-off"/></svg>
+            <span class="nav-item-text">采集中断</span>
+          </button>
+        </li>
+      </ul>
+
+      <p class="nav-title">待处理</p>
+      <ul class="nav-list">
+        <li>
+          <button type="button" class="nav-item" data-view-target="pending">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-file-text"/></svg>
+            <span class="nav-item-text">待绑定区</span>
+            <span class="nav-badge" id="badge-pending">—</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="nav-item" data-view-target="ambiguity">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-alert-triangle"/></svg>
+            <span class="nav-item-text">歧义队列</span>
+            <span class="nav-badge" id="badge-ambiguity">—</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- === 主区 ========================================================== -->
+    <main class="content" id="content">
+
+      <!-- 视图一：设备目录（科室 → 类别 → 设备 三级浏览） -->
+      <section class="view-panel" data-view="devices" data-state="loading" aria-label="设备目录">
+        <div class="page-head">
+          <div class="page-head-text">
+            <h1 class="page-title">设备目录</h1>
+            <p class="page-desc">科室 → 类别 → 设备三级浏览。每台设备给出这一期的结论、采集状态与最近一次使用时间；采集状态说的是「数据还进不进来」，不是「设备用没用」。</p>
+          </div>
+          <div class="page-head-actions">
+            <div class="search-box">
+              <svg class="icon"><use href="/static/icons/lucide.svg#i-search"/></svg>
+              <input type="search" id="device-search" class="search-input" placeholder="设备名 / 资产编号 / 厂商编号" aria-label="搜索设备">
+            </div>
+          </div>
+        </div>
+
+        <div class="catalog-layout">
+
+          <!-- 三级浏览：科室 → 类别 → 设备 -->
+          <aside class="catalog-tree" aria-label="科室类别设备三级浏览">
+            <div class="tree-head">
+              <span class="tree-title">浏览</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="tree-reset">全部科室</button>
+            </div>
+            <div class="tree-body" id="tree-body" role="tree" aria-label="科室类别设备">
+              <!-- 加载态：骨架树 -->
+              <ul class="tree" aria-hidden="true">
+                <li class="tree-node"><span class="tree-row tree-row-skeleton"><span class="sk sk-w-50"></span></span></li>
+                <li class="tree-node"><span class="tree-row tree-row-skeleton"><span class="sk sk-w-40"></span></span></li>
+                <li class="tree-node"><span class="tree-row tree-row-skeleton"><span class="sk sk-w-60"></span></span></li>
+              </ul>
+            </div>
+          </aside>
+
+          <div class="catalog-main">
+
+            <!-- 筛选条：台账状态 / 结论 / 采集状态 -->
+            <div class="filter-bar" role="group" aria-label="设备筛选">
+              <div class="filter-group" id="filter-status" role="group" aria-label="台账状态">
+                <span class="filter-label">台账状态</span>
+                <button type="button" class="filter-chip" data-filter="status" data-value="">全部</button>
+                <button type="button" class="filter-chip" data-filter="status" data-value="在用">在用</button>
+                <button type="button" class="filter-chip" data-filter="status" data-value="闲置">闲置</button>
+                <button type="button" class="filter-chip" data-filter="status" data-value="调拨">调拨</button>
+                <button type="button" class="filter-chip" data-filter="status" data-value="返修">返修</button>
+                <button type="button" class="filter-chip" data-filter="status" data-value="报废">报废</button>
+              </div>
+              <div class="filter-group" id="filter-verdict" role="group" aria-label="判定结论">
+                <span class="filter-label">结论</span>
+                <button type="button" class="filter-chip" data-filter="verdict" data-value="">全部</button>
+                <button type="button" class="filter-chip" data-filter="verdict" data-value="idle">闲置嫌疑</button>
+                <button type="button" class="filter-chip" data-filter="verdict" data-value="not_idle">未闲置</button>
+                <button type="button" class="filter-chip" data-filter="verdict" data-value="insufficient_data">数据不全</button>
+              </div>
+              <div class="filter-group" id="filter-ingest" role="group" aria-label="采集状态">
+                <span class="filter-label">采集状态</span>
+                <button type="button" class="filter-chip" data-filter="ingest" data-value="">全部</button>
+                <button type="button" class="filter-chip" data-filter="ingest" data-value="reporting">正常上报</button>
+                <button type="button" class="filter-chip" data-filter="ingest" data-value="interrupted">采集中断</button>
+                <button type="button" class="filter-chip" data-filter="ingest" data-value="silent">从未上报</button>
+                <button type="button" class="filter-chip" data-filter="ingest" data-value="excluded">本期排除</button>
+              </div>
+              <div class="filter-bar-tail">
+                <span class="filter-count" id="filter-count">共 — 条</span>
+              </div>
+            </div>
+
+            <!-- 主表区：粘性表头 + 分页位 -->
+            <div class="panel panel-table">
+              <div class="table-scroll">
+                <table class="data-table">
+                  <caption class="visually-hidden">设备目录：每台设备的结论、采集状态与最近使用时间</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-device">
+                        <button type="button" class="th-sort" data-sort="name">设备<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                      <th scope="col" class="col-dept">
+                        <button type="button" class="th-sort" data-sort="dept_code">科室<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                      <th scope="col">
+                        <button type="button" class="th-sort" data-sort="category">类别<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                      <th scope="col">结论</th>
+                      <th scope="col" class="num">
+                        <button type="button" class="th-sort" data-sort="recent_avg">近期日均<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                      <th scope="col" class="num">
+                        <button type="button" class="th-sort" data-sort="baseline_value">同期基线<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                      <th scope="col" class="num">阈值</th>
+                      <th scope="col">采集状态</th>
+                      <th scope="col" class="col-when">
+                        <button type="button" class="th-sort" data-sort="last_used_at">最近使用<svg class="icon icon-sm"><use href="/static/icons/lucide.svg#i-arrow-up-down"/></svg></button>
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <!-- 加载态：骨架行 -->
+                  <tbody class="rows-skeleton" aria-hidden="true">
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                    <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                  </tbody>
+
+                  <!-- 数据行由 app.js 渲染 -->
+                  <tbody class="rows-data" id="device-rows"></tbody>
+                </table>
+              </div>
+
+              <!-- 空态 -->
+              <div class="state-block" data-state-block="empty" id="device-empty">
+                <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-inbox"/></svg></span>
+                <p class="state-title">这一期没有符合条件的设备</p>
+                <p class="state-desc">先看接入水位：厂商流水与资产台账是否已投递到位。台账在册但一条流水都没绑上的设备，会在「采集中断」视图里点名。</p>
+                <div class="state-actions">
+                  <button type="button" class="btn btn-primary" data-goto-view="interruptions">查看采集中断</button>
+                  <button type="button" class="btn" id="empty-retry">重新取数</button>
+                </div>
+              </div>
+
+              <!-- 错态 -->
+              <div class="state-block" data-state-block="error" id="device-error">
+                <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+                <p class="state-title">设备目录取数失败</p>
+                <p class="state-desc" id="device-error-desc">错误码 <code class="code-chip">—</code>：这一期不出闲置结论。</p>
+                <div class="state-actions">
+                  <button type="button" class="btn btn-primary" id="error-retry">重试</button>
+                </div>
+              </div>
+
+              <!-- 分页位（超过 200 行分页） -->
+              <div class="table-foot">
+                <p class="table-foot-count" id="device-foot-count">共 — 条 · 每页 50 条</p>
+                <div class="pager">
+                  <button type="button" class="btn btn-icon" id="page-prev" disabled aria-label="上一页">
+                    <svg class="icon"><use href="/static/icons/lucide.svg#i-chevron-left"/></svg>
+                  </button>
+                  <span class="pager-page" id="page-indicator">1 / 1</span>
+                  <button type="button" class="btn btn-icon" id="page-next" disabled aria-label="下一页">
+                    <svg class="icon"><use href="/static/icons/lucide.svg#i-chevron-right"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图二：维度基数 -->
+      <section class="view-panel" data-view="cardinality" data-state="loading" aria-label="维度基数">
+        <div class="page-head">
+          <div class="page-head-text">
+            <h1 class="page-title">维度基数</h1>
+            <p class="page-desc">各维度取值数与异常暴涨提示：科室数突然变多、厂商标识突然多出几种，先看这里。「较前一日」是同长窗口整体前移一日的基线窗口，不是昨天那一天。</p>
+          </div>
+          <div class="page-head-actions">
+            <button type="button" class="btn" id="cardinality-reload">
+              <svg class="icon"><use href="/static/icons/lucide.svg#i-refresh-cw"/></svg>
+              <span class="btn-text">重新统计</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="metric-row" id="cardinality-cards">
+          <div class="metric-card" data-dimension="dept">
+            <p class="metric-label">科室</p>
+            <p class="metric-value">—</p>
+            <p class="metric-foot">较前一日 —</p>
+          </div>
+          <div class="metric-card" data-dimension="category">
+            <p class="metric-label">设备类别</p>
+            <p class="metric-value">—</p>
+            <p class="metric-foot">较前一日 —</p>
+          </div>
+          <div class="metric-card" data-dimension="vendor">
+            <p class="metric-label">厂商标识</p>
+            <p class="metric-value">—</p>
+            <p class="metric-foot">较前一日 —</p>
+          </div>
+          <div class="metric-card" data-dimension="metric">
+            <p class="metric-label">指标名</p>
+            <p class="metric-value">—</p>
+            <p class="metric-foot">较前一日 —</p>
+          </div>
+        </div>
+
+        <div class="panel panel-table">
+          <div class="table-scroll">
+            <table class="data-table">
+              <caption class="visually-hidden">维度取值表：每个维度下各取值的流水行数、设备台数与较前一日的变化</caption>
+              <thead>
+                <tr>
+                  <th scope="col">维度</th>
+                  <th scope="col">取值</th>
+                  <th scope="col" class="num">流水行数</th>
+                  <th scope="col" class="num">设备台数</th>
+                  <th scope="col">较前一日</th>
+                  <th scope="col">设备目录</th>
+                </tr>
+              </thead>
+              <tbody class="rows-skeleton" aria-hidden="true">
+                <tr class="skeleton-row"><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-40"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-40"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-40"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-40"></span></td></tr>
+              </tbody>
+              <tbody class="rows-data" id="cardinality-rows"></tbody>
+            </table>
+          </div>
+
+          <!-- 空态 -->
+          <div class="state-block" data-state-block="empty" id="cardinality-empty">
+            <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-inbox"/></svg></span>
+            <p class="state-title">这一期没有可统计的维度取值</p>
+            <p class="state-desc">厂商流水还没进这一期的窗口。先看接入水位：投递目录里有没有刚落盘的文件。</p>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" data-goto-view="devices">看设备目录</button>
+              <button type="button" class="btn" id="cardinality-empty-retry">重新统计</button>
+            </div>
+          </div>
+
+          <!-- 错态 -->
+          <div class="state-block" data-state-block="error" id="cardinality-error">
+            <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+            <p class="state-title">维度基数取数失败</p>
+            <p class="state-desc" id="cardinality-error-desc">错误码 <code class="code-chip">—</code>：这一期不出基数结论。</p>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" id="cardinality-error-retry">重试</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图三：采集中断 -->
+      <section class="view-panel" data-view="interruptions" data-state="loading" aria-label="采集中断">
+        <div class="page-head">
+          <div class="page-head-text">
+            <h1 class="page-title">采集中断</h1>
+            <p class="page-desc">该动没动：在册设备的数据流停了。这一屏列出的每一台，在判定里都是「数据不全」—— 采集侧停了就不出闲置结论，该找的是厂商，不是临床科室。</p>
+          </div>
+          <div class="page-head-actions">
+            <button type="button" class="btn" id="interruption-reload">
+              <svg class="icon"><use href="/static/icons/lucide.svg#i-refresh-cw"/></svg>
+              <span class="btn-text">重新检查</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="panel-note" id="interruption-summary">正在检查采集状态…</p>
+
+        <div class="panel panel-table">
+          <div class="table-scroll">
+            <table class="data-table">
+              <caption class="visually-hidden">采集中断设备表：中断起止、已持续时长与在判定中的结论</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-device">设备</th>
+                  <th scope="col" class="col-dept">科室</th>
+                  <th scope="col">中断起点</th>
+                  <th scope="col">中断终点</th>
+                  <th scope="col" class="num">已持续</th>
+                  <th scope="col">在判定中</th>
+                  <th scope="col">最后一条流水</th>
+                </tr>
+              </thead>
+              <tbody class="rows-skeleton" aria-hidden="true">
+                <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-70"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-70"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-70"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+                <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-70"></span></td><td><span class="sk sk-w-70"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-50"></span></td><td><span class="sk sk-w-60"></span></td></tr>
+              </tbody>
+              <tbody class="rows-data" id="interruption-rows"></tbody>
+            </table>
+          </div>
+
+          <!-- 空态 -->
+          <div class="state-block" data-state-block="empty" id="interruption-empty">
+            <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-check"/></svg></span>
+            <p class="state-title">这一期没有采集中断的设备</p>
+            <p class="state-desc">所有在册设备的采集都在正常上报。从未上报的设备（一条流水都没绑上）在设备目录里按「从未上报」筛。</p>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" data-goto-view="devices">看设备目录</button>
+              <button type="button" class="btn" id="interruption-empty-retry">重新检查</button>
+            </div>
+          </div>
+
+          <!-- 错态 -->
+          <div class="state-block" data-state-block="error" id="interruption-error">
+            <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+            <p class="state-title">采集中断取数失败</p>
+            <p class="state-desc" id="interruption-error-desc">错误码 <code class="code-chip">—</code>：这一期不出中断结论。</p>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" id="interruption-error-retry">重试</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    <!--
+      视图四：命中项。
+
+      这一屏是本产品自己的那一下：每行是一条判定建议，点一行，右栏摊开
+      它的原始流水行与命中的规则条款原文；确认派单也在这一屏完成 ——
+      人工确认是唯一入口，没有确认就不产生任何工单。
+    -->
+    <section class="view-panel" data-view="hits" data-state="loading" aria-label="命中项">
+      <div class="page-head">
+        <div class="page-head-text">
+          <h1 class="page-title">命中项</h1>
+          <p class="page-desc">这一期的判定结论与处置状态。点一行，右栏摊开它的原始流水行、命中的规则表达式与条款原文；确认派单在这一屏完成 —— 人工确认是唯一入口。</p>
+        </div>
+        <div class="page-head-actions">
+          <div class="search-box">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-search"/></svg>
+            <input type="search" id="hit-search" class="search-input" placeholder="设备名 / 资产编号 / 厂商编号" aria-label="搜索命中项">
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="命中项筛选">
+        <div class="filter-group" id="filter-hit-verdict" role="group" aria-label="判定结论">
+          <span class="filter-label">结论</span>
+          <button type="button" class="filter-chip" data-hit-filter="verdict" data-value="">全部</button>
+          <button type="button" class="filter-chip" data-hit-filter="verdict" data-value="idle">闲置嫌疑</button>
+          <button type="button" class="filter-chip" data-hit-filter="verdict" data-value="not_idle">未闲置</button>
+          <button type="button" class="filter-chip" data-hit-filter="verdict" data-value="insufficient_data">数据不全</button>
+          <button type="button" class="filter-chip" data-hit-filter="verdict" data-value="ambiguous">绑定歧义</button>
+        </div>
+        <div class="filter-group" id="filter-hit-state" role="group" aria-label="处置状态">
+          <span class="filter-label">处置</span>
+          <button type="button" class="filter-chip" data-hit-filter="state" data-value="">全部</button>
+          <button type="button" class="filter-chip" data-hit-filter="state" data-value="pending">待确认</button>
+          <button type="button" class="filter-chip" data-hit-filter="state" data-value="dispatched">已派单</button>
+          <button type="button" class="filter-chip" data-hit-filter="state" data-value="dismissed">已驳回</button>
+        </div>
+        <div class="filter-bar-tail">
+          <span class="filter-count" id="hit-count">共 — 条</span>
+        </div>
+      </div>
+
+      <div class="panel panel-table">
+        <div class="table-scroll">
+          <table class="data-table">
+            <caption class="visually-hidden">命中项表：每条判定建议的使用量、同期基线、阈值、规则集版本与处置状态</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-device">设备</th>
+                <th scope="col" class="col-dept">科室</th>
+                <th scope="col">结论</th>
+                <th scope="col" class="num">近期日均</th>
+                <th scope="col" class="num">同期基线</th>
+                <th scope="col" class="num">阈值</th>
+                <th scope="col">规则集版本</th>
+                <th scope="col">处置</th>
+                <th scope="col" class="num">证据行</th>
+              </tr>
+            </thead>
+            <tbody class="rows-skeleton" aria-hidden="true">
+              <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td></tr>
+              <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td></tr>
+              <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td></tr>
+              <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td></tr>
+              <tr class="skeleton-row"><td><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td><td><span class="sk sk-w-60"></span></td><td><span class="sk sk-w-50"></span></td><td class="num"><span class="sk sk-w-40"></span></td></tr>
+            </tbody>
+            <tbody class="rows-data" id="hit-rows"></tbody>
+          </table>
+        </div>
+
+        <div class="state-block" data-state-block="empty" id="hit-empty">
+          <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-inbox"/></svg></span>
+          <p class="state-title">这一期没有符合条件的命中项</p>
+          <p class="state-desc">先看设备目录：这一期厂商流水有没有进窗口、绑定率多少。命中项是判定建议，没有建议不等于没有设备。</p>
+          <div class="state-actions">
+            <button type="button" class="btn btn-primary" data-goto-view="devices">看设备目录</button>
+            <button type="button" class="btn" id="hit-empty-retry">重新取数</button>
+          </div>
+        </div>
+
+        <div class="state-block" data-state-block="error" id="hit-error">
+          <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+          <p class="state-title">命中项取数失败</p>
+          <p class="state-desc" id="hit-error-desc">错误码 <code class="code-chip">—</code>：这一期不出闲置结论。</p>
+          <div class="state-actions">
+            <button type="button" class="btn btn-primary" id="hit-error-retry">重试</button>
+          </div>
+        </div>
+
+        <div class="table-foot">
+          <p class="table-foot-count" id="hit-foot-count">共 — 条 · 每页 50 条</p>
+          <div class="pager">
+            <button type="button" class="btn btn-icon" id="hit-page-prev" disabled aria-label="上一页">
+              <svg class="icon"><use href="/static/icons/lucide.svg#i-chevron-left"/></svg>
+            </button>
+            <span class="pager-page" id="hit-page-indicator">1 / 1</span>
+            <button type="button" class="btn btn-icon" id="hit-page-next" disabled aria-label="下一页">
+              <svg class="icon"><use href="/static/icons/lucide.svg#i-chevron-right"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图五：待绑定区 -->
+    <section class="view-panel" data-view="pending" data-state="loading" aria-label="待绑定区">
+      <div class="page-head">
+        <div class="page-head-text">
+          <h1 class="page-title">待绑定区</h1>
+          <p class="page-desc">厂商流水进来了，但台账里对不上号。候选按匹配度排好，核对铭牌与台账后一键确认 —— 确认之前这批流水不属于任何设备，不会算进任何结论。</p>
+        </div>
+        <div class="page-head-actions">
+          <button type="button" class="btn" id="pending-reload">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-refresh-cw"/></svg>
+            <span class="btn-text">重新取数</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="panel-note" id="pending-summary">正在统计待绑定条目…</p>
+
+      <div class="queue-list" id="pending-list"></div>
+
+      <div class="state-block" data-state-block="empty" id="pending-empty">
+        <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-check"/></svg></span>
+        <p class="state-title">没有待绑定的条目</p>
+        <p class="state-desc">这一期厂商流水都能在台账里找到对应设备。绑定率不是 100% 时，去「设备目录」看覆盖缺口在哪。</p>
+        <div class="state-actions">
+          <button type="button" class="btn btn-primary" data-goto-view="devices">看设备目录</button>
+          <button type="button" class="btn" id="pending-empty-retry">重新取数</button>
+        </div>
+      </div>
+
+      <div class="state-block" data-state-block="error" id="pending-error">
+        <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+        <p class="state-title">待绑定区取数失败</p>
+        <p class="state-desc" id="pending-error-desc">错误码 <code class="code-chip">—</code>：这一期不出待绑定结论。</p>
+        <div class="state-actions">
+          <button type="button" class="btn btn-primary" id="pending-error-retry">重试</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图六：歧义队列 -->
+    <section class="view-panel" data-view="ambiguity" data-state="loading" aria-label="歧义队列">
+      <div class="page-head">
+        <div class="page-head-text">
+          <h1 class="page-title">歧义队列</h1>
+          <p class="page-desc">一个厂商编号命中了两台以上设备。裁决之前这批流水不属于任何一台 —— 就近合并会把两台设备的使用量混成一台，直接产出一条错误的闲置结论。</p>
+        </div>
+        <div class="page-head-actions">
+          <button type="button" class="btn" id="ambiguity-reload">
+            <svg class="icon"><use href="/static/icons/lucide.svg#i-refresh-cw"/></svg>
+            <span class="btn-text">重新取数</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="panel-note" id="ambiguity-summary">正在统计歧义条目…</p>
+
+      <div class="queue-list" id="ambiguity-list"></div>
+
+      <div class="state-block" data-state-block="empty" id="ambiguity-empty">
+        <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-check"/></svg></span>
+        <p class="state-title">没有待裁决的歧义</p>
+        <p class="state-desc">这一期没有命中多台设备的厂商编号。绑定率与拒收率在「设备目录」顶部状态条里。</p>
+        <div class="state-actions">
+          <button type="button" class="btn btn-primary" data-goto-view="devices">看设备目录</button>
+          <button type="button" class="btn" id="ambiguity-empty-retry">重新取数</button>
+        </div>
+      </div>
+
+      <div class="state-block" data-state-block="error" id="ambiguity-error">
+        <span class="state-icon state-icon-danger" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-circle-alert"/></svg></span>
+        <p class="state-title">歧义队列取数失败</p>
+        <p class="state-desc" id="ambiguity-error-desc">错误码 <code class="code-chip">—</code>：这一期不出歧义结论。</p>
+        <div class="state-actions">
+          <button type="button" class="btn btn-primary" id="ambiguity-error-retry">重试</button>
+        </div>
+      </div>
+    </section>
+
+    </main>
+
+    <!-- === 右侧证据抽屉 ==================================================== -->
+    <aside class="drawer" aria-label="判定证据" id="drawer" tabindex="-1">
+      <div class="drawer-head">
+        <h2 class="drawer-title">
+          <svg class="icon"><use href="/static/icons/lucide.svg#i-file-text"/></svg>
+          判定证据
+        </h2>
+        <button type="button" class="btn btn-icon" id="drawer-close" aria-label="关闭证据抽屉">
+          <svg class="icon"><use href="/static/icons/lucide.svg#i-x"/></svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="drawer-body">
+        <div class="state-block state-block-inline">
+          <span class="state-icon" aria-hidden="true"><svg class="icon icon-xl"><use href="/static/icons/lucide.svg#i-search"/></svg></span>
+          <p class="state-title">点一条判定看它的原始流水行</p>
+          <p class="state-desc">这里会摊开该设备命中的规则表达式原文、阈值与基线口径，以及每一条原始流水的行号与原文。确认派单也在这里做 —— 人工确认是唯一入口。</p>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+</div>
+
+<!-- === 确认模态 ============================================================
+     破坏性操作（派单、驳回、确认绑定、裁决）都要二次确认：用模态而不是
+     浏览器原生 confirm —— 原生那个在本界面里既没有样式，也没法做「必填
+     原因」的校验。
+-->
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <h2 class="modal-title" id="modal-title">确认操作</h2>
+    <p class="modal-desc" id="modal-desc">这一步会改变院里的业务状态。</p>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="modal-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="modal-confirm">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- === 提示条 ==============================================================
+     写操作的结果一律用提示条回显（成功 / 失败），不打断操作流。
+-->
+<div class="toast-stack" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
